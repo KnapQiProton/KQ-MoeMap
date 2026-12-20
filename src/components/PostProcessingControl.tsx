@@ -12,18 +12,13 @@ export const PostProcessingControl = ({
   onUpdate,
   onReset,
 }: PostProcessingControlProps) => {
+  const glowOn = postProcessing.glow > 0;
+
   const isDefault =
-    !postProcessing.enableBloom &&
-    postProcessing.bloomIntensity === 4 &&
+    postProcessing.glow === 100 &&
+    postProcessing.glowRadius === 4 &&
     !postProcessing.enableGlitch &&
     postProcessing.glitchIntensity === 5;
-
-  const handleToggleBloom = () => {
-    onUpdate({
-      ...postProcessing,
-      enableBloom: !postProcessing.enableBloom,
-    });
-  };
 
   const handleToggleGlitch = () => {
     onUpdate({
@@ -57,60 +52,71 @@ export const PostProcessingControl = ({
 
       {/* Effects Grid */}
       <div className="space-y-3.5">
-        {/* 1. Bloom / Glow Effect Card */}
+        {/* 1. Glow Effect Card (0% = off, ProfileFish-style screen glow) */}
         <div
           className={`p-3.5 rounded-2xl border transition-all duration-200 ${
-            postProcessing.enableBloom
+            glowOn
               ? 'bg-pink-50/60 dark:bg-pink-950/20 border-pink-300/80 dark:border-pink-800/60 shadow-sm'
               : 'bg-white/70 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800'
           }`}
         >
-          {/* Header & Glow Switch */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div
-                className={`p-1.5 rounded-xl transition-colors ${
-                  postProcessing.enableBloom
-                    ? 'bg-pink-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.5)]'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Bloom / Glow
-                </p>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                  Atmospheric dream bleed
-                </p>
-              </div>
-            </div>
-
-            {/* Glowing Toggle Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={postProcessing.enableBloom}
-              onClick={handleToggleBloom}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-pink-400 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${
-                postProcessing.enableBloom
-                  ? 'bg-gradient-to-r from-pink-500 to-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.6)]'
-                  : 'bg-slate-200 dark:bg-slate-700'
+          {/* Header */}
+          <div className="flex items-center space-x-2">
+            <div
+              className={`p-1.5 rounded-xl transition-colors ${
+                glowOn
+                  ? 'bg-pink-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.5)]'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
               }`}
             >
-              <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                  postProcessing.enableBloom ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                Glow
+              </p>
+              <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                Brightened blur, screen-blended on top
+              </p>
+            </div>
           </div>
 
-          {/* Intensity Slider (Visible when active) */}
+          {/* Glow % Slider */}
+          <div className="pt-3 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                Glow Strength
+              </span>
+              <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 border border-pink-200/50 dark:border-pink-800/50">
+                {Math.round(postProcessing.glow)}%
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={postProcessing.glow}
+              onChange={(e) =>
+                onUpdate({
+                  ...postProcessing,
+                  glow: parseFloat(e.target.value),
+                })
+              }
+              className="w-full h-2 rounded-lg bg-slate-200 dark:bg-slate-700 accent-pink-500 cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] font-mono text-slate-400 dark:text-slate-500 px-0.5">
+              <span>0% (Off)</span>
+              <span>50%</span>
+              <span>100% (Full)</span>
+            </div>
+          </div>
+
+          {/* Glow Radius Slider (inactive at 0%) */}
           <div
             className={`pt-3 space-y-1.5 transition-all duration-200 ${
-              postProcessing.enableBloom ? 'opacity-100' : 'opacity-40 pointer-events-none'
+              glowOn ? 'opacity-100' : 'opacity-40 pointer-events-none'
             }`}
           >
             <div className="flex items-center justify-between text-xs">
@@ -118,7 +124,7 @@ export const PostProcessingControl = ({
                 Glow Radius (stdDev)
               </span>
               <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 border border-pink-200/50 dark:border-pink-800/50">
-                {postProcessing.bloomIntensity.toFixed(1)}px
+                {postProcessing.glowRadius.toFixed(1)}px
               </span>
             </div>
 
@@ -127,12 +133,12 @@ export const PostProcessingControl = ({
               min="0"
               max="20"
               step="0.5"
-              value={postProcessing.bloomIntensity}
-              disabled={!postProcessing.enableBloom}
+              value={postProcessing.glowRadius}
+              disabled={!glowOn}
               onChange={(e) =>
                 onUpdate({
                   ...postProcessing,
-                  bloomIntensity: parseFloat(e.target.value),
+                  glowRadius: parseFloat(e.target.value),
                 })
               }
               className="w-full h-2 rounded-lg bg-slate-200 dark:bg-slate-700 accent-pink-500 cursor-pointer"

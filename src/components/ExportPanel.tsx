@@ -202,13 +202,13 @@ export const ExportPanel = ({
             <div>
               <span className="text-amber-400">Pre-processing: </span>
               <span className="text-slate-300">
-                Linear (slope={slope}, intercept={intercept}), Gamma (exp={gamma})
+                Linear (slope={slope}, intercept={intercept}), Gamma (exp={gamma}), Intensity ({Math.round(adjustments.intensity ?? 100)}%)
               </span>
             </div>
             <div>
               <span className="text-pink-400">Post-processing: </span>
               <span className="text-slate-300">
-                Bloom ({postProcessing.enableBloom ? `${postProcessing.bloomIntensity}px` : 'OFF'}), Glitch ({postProcessing.enableGlitch ? `scale ${postProcessing.glitchIntensity * 5}px` : 'OFF'})
+                Glow ({postProcessing.glow > 0 ? `${Math.round(postProcessing.glow)}% · r=${postProcessing.glowRadius}px` : 'OFF'}), Glitch ({postProcessing.enableGlitch ? `scale ${postProcessing.glitchIntensity * 5}px` : 'OFF'})
               </span>
             </div>
             <div>

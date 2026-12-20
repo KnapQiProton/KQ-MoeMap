@@ -2,6 +2,10 @@ import type { GradientStop, ImageAdjustments, PostProcessingEffects } from '../t
 import {
   calculateTableValues,
   calculateLinearAdjustments,
+  clampPercent,
+  GLOW_BASE_ALPHA,
+  GLOW_BRIGHTEN_SLOPE,
+  GLOW_BRIGHTEN_INTERCEPT,
   DEFAULT_ADJUSTMENTS,
   DEFAULT_POST_PROCESSING,
 } from '../utils/svgEngine';
@@ -23,7 +27,13 @@ export const SvgFilterDefinition = ({
   const { slope, intercept } = calculateLinearAdjustments(adjustments.brightness, adjustments.contrast);
   const gamma = Number(adjustments.gamma.toFixed(4));
 
-  const glitchInput = postProcessing.enableBloom ? 'bloomed' : 'colorMapped';
+  const glowPct = clampPercent(postProcessing.glow);
+  const glowOn = glowPct > 0;
+  const glowAlpha = Number((GLOW_BASE_ALPHA * (glowPct / 100)).toFixed(4));
+  const intensity = clampPercent(adjustments.intensity) / 100;
+  const afterGlow = glowOn ? 'glowed' : 'colorMapped';
+  const afterGlitch = postProcessing.enableGlitch ? 'glitched' : afterGlow;
+  const glowMatrix = `${glowAlpha} 0 0 0 0 0 ${glowAlpha} 0 0 0 0 0 ${glowAlpha} 0 0 0 0 0 ${glowAlpha} 0`;
 
   return (
     <svg
@@ -38,7 +48,11 @@ export const SvgFilterDefinition = ({
     >
       <defs>
         {/* Core SVG Gradient Map Filter with Pre- & Post-Processing */}
-        <filter id={filterId} colorInterpolationFilters="sRGB">
+        <filter
+          id={filterId}
+          colorInterpolationFilters="sRGB"
+          {...(glowOn ? { x: '-40%', y: '-40%', width: '180%', height: '180%' } : {})}
+        >
           {/* Step 0a: Linear adjustments (Brightness & Contrast) */}
           <feComponentTransfer in="SourceGraphic" result="linearAdjusted">
             <feFuncR type="linear" slope={slope} intercept={intercept} />
@@ -75,18 +89,38 @@ export const SvgFilterDefinition = ({
             <feFuncA type="table" tableValues="1 1" />
           </feComponentTransfer>
 
-          {/* Step 3: Bloom / Glow (Optional) */}
-          {postProcessing.enableBloom && (
+          {/* Step 3: Glow — brightened blur, screen-blended (Optional, glow > 0%) */}
+          {glowOn && (
             <>
+              <feComponentTransfer in="colorMapped" result="glowBrightened">
+                <feFuncR type="linear" slope={GLOW_BRIGHTEN_SLOPE} intercept={GLOW_BRIGHTEN_INTERCEPT} />
+                <feFuncG type="linear" slope={GLOW_BRIGHTEN_SLOPE} intercept={GLOW_BRIGHTEN_INTERCEPT} />
+                <feFuncB type="linear" slope={GLOW_BRIGHTEN_SLOPE} intercept={GLOW_BRIGHTEN_INTERCEPT} />
+              </feComponentTransfer>
               <feGaussianBlur
-                in="colorMapped"
-                stdDeviation={postProcessing.bloomIntensity}
-                result="blurred"
+                in="glowBrightened"
+                stdDeviation={postProcessing.glowRadius}
+                result="glowBlurred"
               />
-              <feMerge result="bloomed">
-                <feMergeNode in="blurred" />
-                <feMergeNode in="colorMapped" />
-              </feMerge>
+              <feColorMatrix
+                in="glowBlurred"
+                type="matrix"
+                values={glowMatrix}
+                result="glowScaled"
+              />
+              {/* Arithmetic screen-over emulation: feBlend mode="screen" renders
+                  as a no-op in Chromium, while this composite matches its math
+                  for the opaque colorMapped backdrop. */}
+              <feComposite
+                in="glowScaled"
+                in2="colorMapped"
+                operator="arithmetic"
+                k1={-1}
+                k2={1}
+                k3={1}
+                k4={0}
+                result="glowed"
+              />
             </>
           )}
 
@@ -100,14 +134,28 @@ export const SvgFilterDefinition = ({
                 result="noise"
               />
               <feDisplacementMap
-                in={glitchInput}
+                in={afterGlow}
                 in2="noise"
                 scale={postProcessing.glitchIntensity * 5}
                 xChannelSelector="R"
                 yChannelSelector="G"
-                result="finalOutput"
+                result="glitched"
               />
             </>
+          )}
+
+          {/* Step 5: Intensity blend over the adjusted original (Optional, < 100%) */}
+          {intensity < 1 && (
+            <feComposite
+              in={afterGlitch}
+              in2="adjustedImage"
+              operator="arithmetic"
+              k1={0}
+              k2={Number(intensity.toFixed(4))}
+              k3={Number((1 - intensity).toFixed(4))}
+              k4={0}
+              result="finalOutput"
+            />
           )}
         </filter>
       </defs>

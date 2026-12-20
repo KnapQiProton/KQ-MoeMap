@@ -155,6 +155,16 @@ Apply to any image via CSS:
 
 ---
 
+### Optional Adjust & Post-Processing
+
+The generated filter can additionally include (all optional, defaults reproduce the core filter above):
+
+- **Intensity (0–100%, default 100%)** — final arithmetic blend of the filtered result over the adjusted original (`feComposite k2=intensity, k3=1-intensity`). 0% shows the adjusted original, 100% the full gradient map.
+- **Glow (0–100%, default 100%)** — a brightened (`brightness(1.3) contrast(1.1)`, approximated as linear slope `1.43` / intercept `-0.065`) and blurred copy of the mapped result, screen-blended on top at `0.65 × glow%` alpha (arithmetic `feComposite` screen-over emulation — `feBlend mode="screen"` renders as a no-op in Chromium). Radius is adjustable (0–20px); 0% disables glow. The filter region expands while glow is on so the blur is not clipped.
+- **Pre-processing** — brightness (0–2), contrast (0–2), and gamma (0.1–3) applied to luminance before mapping, plus an optional tactical glitch displacement after glow.
+
+---
+
 ## 📄 License
 
 MIT © [KnapQiProton](https://github.com/KnapQiProton)

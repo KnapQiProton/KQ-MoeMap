@@ -17,14 +17,30 @@ export const DEFAULT_ADJUSTMENTS: ImageAdjustments = {
   brightness: 1,
   contrast: 1,
   gamma: 1,
+  intensity: 100,
 };
 
 export const DEFAULT_POST_PROCESSING: PostProcessingEffects = {
-  enableBloom: false,
-  bloomIntensity: 4,
+  glow: 100,
+  glowRadius: 4,
   enableGlitch: false,
   glitchIntensity: 5,
 };
+
+/** Clamps a 0–100 slider value, treating missing values as the 100% default. */
+export function clampPercent(value: number | undefined): number {
+  return Math.min(100, Math.max(0, value ?? 100));
+}
+
+/** Base alpha of ProfileFish-style glow: screen-blended at 0.65 × glow%. */
+export const GLOW_BASE_ALPHA = 0.65;
+
+/**
+ * Approximates the CSS filter `brightness(1.3) contrast(1.1)` used before the
+ * glow blur as SVG linear transfers: out = 1.3 * (1.1 * (in - 0.5) + 0.5).
+ */
+export const GLOW_BRIGHTEN_SLOPE = 1.43;
+export const GLOW_BRIGHTEN_INTERCEPT = -0.065;
 
 /**
  * Calculates linear adjustments (brightness & contrast) for SVG feFunc linear type.
@@ -158,30 +174,53 @@ export function generateSvgFilterCode(
   const { slope, intercept } = calculateLinearAdjustments(adjustments.brightness, adjustments.contrast);
   const gamma = Number(adjustments.gamma.toFixed(4));
 
-  let postProcessingXml = '';
-  const glitchInput = postProcessing.enableBloom ? 'bloomed' : 'colorMapped';
+  const glowPct = clampPercent(postProcessing.glow);
+  const glowOn = glowPct > 0;
+  const glowAlpha = Number((GLOW_BASE_ALPHA * (glowPct / 100)).toFixed(4));
+  const intensity = clampPercent(adjustments.intensity) / 100;
 
-  if (postProcessing.enableBloom) {
+  let postProcessingXml = '';
+  let current = 'colorMapped';
+
+  if (glowOn) {
     postProcessingXml += `
-      <!-- Step 3: Bloom / Glow -->
-      <feGaussianBlur in="colorMapped" stdDeviation="${postProcessing.bloomIntensity}" result="blurred" />
-      <feMerge result="bloomed">
-        <feMergeNode in="blurred" />
-        <feMergeNode in="colorMapped" />
-      </feMerge>`;
+      <!-- Step 3: Glow (brightened blur, screen-blended at ${glowAlpha} alpha) -->
+      <feComponentTransfer in="colorMapped" result="glowBrightened">
+        <feFuncR type="linear" slope="${GLOW_BRIGHTEN_SLOPE}" intercept="${GLOW_BRIGHTEN_INTERCEPT}" />
+        <feFuncG type="linear" slope="${GLOW_BRIGHTEN_SLOPE}" intercept="${GLOW_BRIGHTEN_INTERCEPT}" />
+        <feFuncB type="linear" slope="${GLOW_BRIGHTEN_SLOPE}" intercept="${GLOW_BRIGHTEN_INTERCEPT}" />
+      </feComponentTransfer>
+      <feGaussianBlur in="glowBrightened" stdDeviation="${postProcessing.glowRadius}" result="glowBlurred" />
+      <feColorMatrix in="glowBlurred" type="matrix"
+        values="${glowAlpha} 0 0 0 0
+                0 ${glowAlpha} 0 0 0
+                0 0 ${glowAlpha} 0 0
+                0 0 0 ${glowAlpha} 0" result="glowScaled" />
+      <!-- Arithmetic screen-over (feBlend mode="screen" is a no-op in Chromium) -->
+      <feComposite in="glowScaled" in2="colorMapped" operator="arithmetic" k1="-1" k2="1" k3="1" k4="0" result="glowed" />`;
+    current = 'glowed';
   }
 
   if (postProcessing.enableGlitch) {
     postProcessingXml += `
       <!-- Step 4: Tactical Glitch Displacement -->
       <feTurbulence type="fractalNoise" baseFrequency="0.01 0.05" numOctaves="1" result="noise" />
-      <feDisplacementMap in="${glitchInput}" in2="noise" scale="${postProcessing.glitchIntensity * 5}" xChannelSelector="R" yChannelSelector="G" result="finalOutput" />`;
+      <feDisplacementMap in="${current}" in2="noise" scale="${postProcessing.glitchIntensity * 5}" xChannelSelector="R" yChannelSelector="G" result="glitched" />`;
+    current = 'glitched';
   }
+
+  if (intensity < 1) {
+    postProcessingXml += `
+      <!-- Step 5: Intensity blend over the adjusted original -->
+      <feComposite in="${current}" in2="adjustedImage" operator="arithmetic" k1="0" k2="${Number(intensity.toFixed(4))}" k3="${Number((1 - intensity).toFixed(4))}" k4="0" result="finalOutput" />`;
+  }
+
+  const filterRegion = glowOn ? ' x="-40%" y="-40%" width="180%" height="180%"' : '';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
   <defs>
     <!-- KQ-MoeMap Smart SVG Gradient Map Filter with Pre- & Post-Processing -->
-    <filter id="${filterId}" color-interpolation-filters="sRGB">
+    <filter id="${filterId}" color-interpolation-filters="sRGB"${filterRegion}>
       <!-- Step 0a: Linear Adjustments (Brightness & Contrast) -->
       <feComponentTransfer in="SourceGraphic" result="linearAdjusted">
         <feFuncR type="linear" slope="${slope}" intercept="${intercept}" />
@@ -243,7 +282,8 @@ export function stopsToCssGradient(stops: GradientStop[]): string {
 /**
  * Applies the gradient map directly to an HTMLCanvasElement using pixel math.
  * Applies pre-processing adjustments (brightness, contrast, gamma) before Rec. 709 luminance conversion,
- * and renders post-processing bloom and glitch effects if active.
+ * then renders screen-blended glow and glitch post-processing, and finally blends the
+ * filtered result over the adjusted original by the intensity percentage.
  */
 export async function renderGradientMapToCanvas(
   imgElement: HTMLImageElement,
@@ -293,12 +333,21 @@ export async function renderGradientMapToCanvas(
     adjustLut[v] = Math.max(0, Math.min(1, Math.pow(lin, gamma)));
   }
 
+  // Adjusted pixels kept aside: this is the "original" the intensity blend
+  // mixes the filtered result back over (mirrors adjustedImage in the SVG).
+  const adjustedImgData = ctx.createImageData(width, height);
+  const adjustedData = adjustedImgData.data;
+
   // Rec. 709 luminance weights matching SVG luminanceToAlpha
   const len = data.length;
   for (let i = 0; i < len; i += 4) {
     const rAdj = adjustLut[data[i]];
     const gAdj = adjustLut[data[i + 1]];
     const bAdj = adjustLut[data[i + 2]];
+    adjustedData[i] = Math.round(rAdj * 255);
+    adjustedData[i + 1] = Math.round(gAdj * 255);
+    adjustedData[i + 2] = Math.round(bAdj * 255);
+    adjustedData[i + 3] = data[i + 3] === 0 ? 0 : 255;
     const lum = Math.round((0.2126 * rAdj + 0.7152 * gAdj + 0.0722 * bAdj) * 255);
     const clampedLum = Math.max(0, Math.min(255, lum));
 
@@ -315,18 +364,22 @@ export async function renderGradientMapToCanvas(
 
   ctx.putImageData(imgData, 0, 0);
 
-  // Apply Post-Processing: Bloom
-  if (postProcessing.enableBloom && postProcessing.bloomIntensity > 0) {
-    const bloomCanvas = document.createElement('canvas');
-    bloomCanvas.width = width;
-    bloomCanvas.height = height;
-    const bCtx = bloomCanvas.getContext('2d');
-    if (bCtx) {
-      bCtx.drawImage(targetCanvas, 0, 0);
+  // Apply Post-Processing: Glow — brightened blurred copy, screen-blended
+  // at 0.65 × glow% alpha (ProfileFish-style), matching the SVG feBlend path.
+  const glowPct = clampPercent(postProcessing.glow);
+  if (glowPct > 0) {
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = width;
+    glowCanvas.height = height;
+    const gCtx = glowCanvas.getContext('2d');
+    if (gCtx) {
+      gCtx.filter = `blur(${postProcessing.glowRadius}px) brightness(1.3) contrast(1.1)`;
+      gCtx.drawImage(targetCanvas, 0, 0);
+      gCtx.filter = 'none';
       ctx.save();
-      ctx.filter = `blur(${postProcessing.bloomIntensity}px)`;
-      ctx.globalAlpha = 0.65;
-      ctx.drawImage(bloomCanvas, 0, 0);
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = GLOW_BASE_ALPHA * (glowPct / 100);
+      ctx.drawImage(glowCanvas, 0, 0);
       ctx.restore();
     }
   }
@@ -348,6 +401,31 @@ export async function renderGradientMapToCanvas(
         ctx.drawImage(glitchCanvas, 0, y, width, sliceHeight, dx, y, width, sliceHeight);
         y += sliceHeight;
       }
+    }
+  }
+
+  // Final step: intensity blend — filtered result over the adjusted original.
+  const intensity = clampPercent(adjustments.intensity) / 100;
+  if (intensity < 1) {
+    const filteredCanvas = document.createElement('canvas');
+    filteredCanvas.width = width;
+    filteredCanvas.height = height;
+    const fCtx = filteredCanvas.getContext('2d');
+    const adjustedCanvas = document.createElement('canvas');
+    adjustedCanvas.width = width;
+    adjustedCanvas.height = height;
+    const aCtx = adjustedCanvas.getContext('2d');
+    if (fCtx && aCtx) {
+      fCtx.drawImage(targetCanvas, 0, 0);
+      aCtx.putImageData(adjustedImgData, 0, 0);
+      ctx.save();
+      ctx.filter = 'none';
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(adjustedCanvas, 0, 0);
+      ctx.globalAlpha = intensity;
+      ctx.drawImage(filteredCanvas, 0, 0);
+      ctx.restore();
     }
   }
 }

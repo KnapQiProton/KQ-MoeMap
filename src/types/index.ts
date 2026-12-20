@@ -25,11 +25,12 @@ export interface ImageAdjustments {
   brightness: number; // 0 to 2, default 1
   contrast: number;   // 0 to 2, default 1
   gamma: number;      // 0.1 to 3, default 1
+  intensity: number;  // 0 to 100 (%), default 100 — final blend of the filtered result over the adjusted original
 }
 
 export interface PostProcessingEffects {
-  enableBloom: boolean;      // default false
-  bloomIntensity: number;   // default 4, range 0 to 20
+  glow: number;       // 0 to 100 (%), default 100 — 0 disables glow
+  glowRadius: number; // default 4, range 0 to 20 (feGaussianBlur stdDeviation)
   enableGlitch: boolean;     // default false
   glitchIntensity: number;  // default 5, range 0 to 20
 }

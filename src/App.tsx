@@ -39,7 +39,7 @@ export function App() {
   // Image pre-processing adjustments state
   const [adjustments, setAdjustments] = useState<ImageAdjustments>(DEFAULT_ADJUSTMENTS);
 
-  // Image post-processing effects state (Bloom, Tactical Glitch)
+  // Image post-processing effects state (Glow, Tactical Glitch)
   const [postProcessing, setPostProcessing] = useState<PostProcessingEffects>(DEFAULT_POST_PROCESSING);
 
   // Source image state
@@ -199,7 +199,7 @@ export function App() {
               />
             </section>
 
-            {/* 4. Post-Processing Effects (Bloom & Glitch) */}
+            {/* 4. Post-Processing Effects (Glow & Glitch) */}
             <section className="p-4 sm:p-5 rounded-3xl glass-panel shadow-sm border border-slate-200/80 dark:border-slate-800">
               <PostProcessingControl
                 postProcessing={postProcessing}
