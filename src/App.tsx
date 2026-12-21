@@ -12,7 +12,8 @@ import { SvgFilterDefinition } from './components/SvgFilterDefinition';
 import { CURATED_PALETTES } from './data/palettes';
 import { DEFAULT_IMAGE } from './data/sampleImages';
 import { DEFAULT_ADJUSTMENTS, DEFAULT_POST_PROCESSING } from './utils/svgEngine';
-import type { GradientStop, Palette, ImageAdjustments, PostProcessingEffects } from './types';
+import { loadSavedPresets, persistSavedPresets, MAX_SAVED_PRESETS } from './utils/presets';
+import type { GradientStop, Palette, ImageAdjustments, PostProcessingEffects, SavedPreset } from './types';
 
 // Default initial stops based on Moe Pastel
 const createInitialStops = (): GradientStop[] => {
@@ -42,6 +43,9 @@ export function App() {
   // Image post-processing effects state (Glow, Tactical Glitch)
   const [postProcessing, setPostProcessing] = useState<PostProcessingEffects>(DEFAULT_POST_PROCESSING);
 
+  // User-saved full presets, persisted in localStorage
+  const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(loadSavedPresets);
+
   // Source image state
   const [imageUrl, setImageUrl] = useState<string>(DEFAULT_IMAGE);
 
@@ -59,6 +63,11 @@ export function App() {
     }
   }, [darkMode]);
 
+  // Persist saved presets whenever they change
+  useEffect(() => {
+    persistSavedPresets(savedPresets);
+  }, [savedPresets]);
+
   // Handle palette selection from Magic Search
   const handleSelectPalette = (palette: Palette) => {
     const newStops = palette.stops.map((color, idx) => ({
@@ -68,6 +77,57 @@ export function App() {
     }));
     setStops(newStops);
     setActiveStopId(newStops[0]?.id || '');
+  };
+
+  // Save the current full look (stops + adjustments + post-processing) as a preset.
+  // Saving with an existing name (case-insensitive) overwrites that preset.
+  const handleSavePreset = (rawName: string): 'saved' | 'updated' | 'limit' => {
+    const name = rawName.trim();
+    if (!name) return 'limit';
+    const snapshot = {
+      stops: [...stops]
+        .sort((a, b) => a.offset - b.offset)
+        .map((s) => ({ ...s })),
+      adjustments: { ...adjustments },
+      postProcessing: { ...postProcessing },
+    };
+    const existingIndex = savedPresets.findIndex(
+      (p) => p.name.toLowerCase() === name.toLowerCase()
+    );
+    if (existingIndex >= 0) {
+      setSavedPresets((prev) =>
+        prev.map((p, i) => (i === existingIndex ? { ...p, ...snapshot } : p))
+      );
+      return 'updated';
+    }
+    if (savedPresets.length >= MAX_SAVED_PRESETS) return 'limit';
+    const preset: SavedPreset = {
+      id: `preset-${Date.now()}`,
+      name,
+      createdAt: Date.now(),
+      ...snapshot,
+    };
+    setSavedPresets((prev) => [preset, ...prev]);
+    return 'saved';
+  };
+
+  // Apply a saved preset, restoring stops (with fresh ids) and the full pipeline state
+  const handleApplySavedPreset = (preset: SavedPreset) => {
+    const newStops = [...preset.stops]
+      .sort((a, b) => a.offset - b.offset)
+      .map((s, idx) => ({
+        id: `stop-${idx}-${Date.now()}`,
+        color: s.color,
+        offset: s.offset,
+      }));
+    setStops(newStops);
+    setActiveStopId(newStops[0]?.id || '');
+    setAdjustments({ ...preset.adjustments });
+    setPostProcessing({ ...preset.postProcessing });
+  };
+
+  const handleDeleteSavedPreset = (id: string) => {
+    setSavedPresets((prev) => prev.filter((p) => p.id !== id));
   };
 
   // Add stop
@@ -172,7 +232,13 @@ export function App() {
           <div className="w-full lg:w-5/12 order-2 lg:order-1 flex flex-col space-y-5">
             {/* 1. Magic Palette Search */}
             <section className="p-4 sm:p-5 rounded-3xl glass-panel shadow-sm border border-slate-200/80 dark:border-slate-800">
-              <MagicPaletteSearch onSelectPalette={handleSelectPalette} />
+              <MagicPaletteSearch
+                onSelectPalette={handleSelectPalette}
+                savedPresets={savedPresets}
+                onSavePreset={handleSavePreset}
+                onApplySavedPreset={handleApplySavedPreset}
+                onDeleteSavedPreset={handleDeleteSavedPreset}
+              />
             </section>
 
             {/* 2. Color Stops Editor */}

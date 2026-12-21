@@ -59,6 +59,7 @@
 - 🍰 **Süße Farbe** (German sweet bakery pastels: apricot, vanilla, blackberry)
 - 🌑 **Nacht** (tactical night-ops slate and stealth gunmetal)
 - 🌆 **Cyber Neon**, 🍵 **Matcha Latte**, 🌇 **Sunset Glow**, 🍇 **Candy Pop**, and more!
+- 💾 **My Presets** — save your own full look (color stops with their exact offsets, brightness/contrast/gamma/intensity, glow, and glitch) under a custom name, stored locally in your browser. Re-apply or delete them anytime from the Mine tab of the palette search; saving with an existing name overwrites that preset.
 
 ### 5. 🖼️ Real-time Interactive Preview & Anime Presets
 - **Built-in Anime Sample Presets**:

@@ -35,4 +35,18 @@ export interface PostProcessingEffects {
   glitchIntensity: number;  // default 5, range 0 to 20
 }
 
+/**
+ * A user-saved full look: gradient stops (with their exact offsets) plus the
+ * complete adjustment and post-processing pipeline state. The source image
+ * is never stored — a preset can be applied to any image.
+ */
+export interface SavedPreset {
+  id: string;
+  name: string;
+  createdAt: number;
+  stops: GradientStop[];
+  adjustments: ImageAdjustments;
+  postProcessing: PostProcessingEffects;
+}
+
 export type ExportFormat = 'png' | 'jpeg' | 'webp';
