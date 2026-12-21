@@ -32,7 +32,7 @@ export function clampPercent(value: number | undefined): number {
   return Math.min(100, Math.max(0, value ?? 100));
 }
 
-/** Base alpha of ProfileFish-style glow: screen-blended at 0.65 × glow%. */
+/** Base alpha of the glow layer: 0.65 × glow% (ProfileFish coefficient). */
 export const GLOW_BASE_ALPHA = 0.65;
 
 /**
@@ -184,7 +184,7 @@ export function generateSvgFilterCode(
 
   if (glowOn) {
     postProcessingXml += `
-      <!-- Step 3: Glow (brightened blur, screen-blended at ${glowAlpha} alpha) -->
+      <!-- Step 3: Glow (brightened blur layered over at ${glowAlpha} alpha) -->
       <feComponentTransfer in="colorMapped" result="glowBrightened">
         <feFuncR type="linear" slope="${GLOW_BRIGHTEN_SLOPE}" intercept="${GLOW_BRIGHTEN_INTERCEPT}" />
         <feFuncG type="linear" slope="${GLOW_BRIGHTEN_SLOPE}" intercept="${GLOW_BRIGHTEN_INTERCEPT}" />
@@ -196,8 +196,7 @@ export function generateSvgFilterCode(
                 0 ${glowAlpha} 0 0 0
                 0 0 ${glowAlpha} 0 0
                 0 0 0 ${glowAlpha} 0" result="glowScaled" />
-      <!-- Arithmetic screen-over (feBlend mode="screen" is a no-op in Chromium) -->
-      <feComposite in="glowScaled" in2="colorMapped" operator="arithmetic" k1="-1" k2="1" k3="1" k4="0" result="glowed" />`;
+      <feComposite in="glowScaled" in2="colorMapped" operator="over" result="glowed" />`;
     current = 'glowed';
   }
 
@@ -282,7 +281,7 @@ export function stopsToCssGradient(stops: GradientStop[]): string {
 /**
  * Applies the gradient map directly to an HTMLCanvasElement using pixel math.
  * Applies pre-processing adjustments (brightness, contrast, gamma) before Rec. 709 luminance conversion,
- * then renders screen-blended glow and glitch post-processing, and finally blends the
+ * then renders layered glow and glitch post-processing, and finally blends the
  * filtered result over the adjusted original by the intensity percentage.
  */
 export async function renderGradientMapToCanvas(
@@ -364,8 +363,8 @@ export async function renderGradientMapToCanvas(
 
   ctx.putImageData(imgData, 0, 0);
 
-  // Apply Post-Processing: Glow — brightened blurred copy, screen-blended
-  // at 0.65 × glow% alpha (ProfileFish-style), matching the SVG feBlend path.
+  // Apply Post-Processing: Glow — brightened blurred copy layered over
+  // at 0.65 × glow% alpha, matching the SVG glow path.
   const glowPct = clampPercent(postProcessing.glow);
   if (glowPct > 0) {
     const glowCanvas = document.createElement('canvas');
@@ -377,7 +376,7 @@ export async function renderGradientMapToCanvas(
       gCtx.drawImage(targetCanvas, 0, 0);
       gCtx.filter = 'none';
       ctx.save();
-      ctx.globalCompositeOperation = 'screen';
+      ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = GLOW_BASE_ALPHA * (glowPct / 100);
       ctx.drawImage(glowCanvas, 0, 0);
       ctx.restore();

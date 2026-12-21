@@ -89,7 +89,7 @@ export const SvgFilterDefinition = ({
             <feFuncA type="table" tableValues="1 1" />
           </feComponentTransfer>
 
-          {/* Step 3: Glow — brightened blur, screen-blended (Optional, glow > 0%) */}
+          {/* Step 3: Glow — brightened blur layered over (Optional, glow > 0%) */}
           {glowOn && (
             <>
               <feComponentTransfer in="colorMapped" result="glowBrightened">
@@ -108,19 +108,10 @@ export const SvgFilterDefinition = ({
                 values={glowMatrix}
                 result="glowScaled"
               />
-              {/* Arithmetic screen-over emulation: feBlend mode="screen" renders
-                  as a no-op in Chromium, while this composite matches its math
-                  for the opaque colorMapped backdrop. */}
-              <feComposite
-                in="glowScaled"
-                in2="colorMapped"
-                operator="arithmetic"
-                k1={-1}
-                k2={1}
-                k3={1}
-                k4={0}
-                result="glowed"
-              />
+              {/* Source-over: the blurred layer visibly spreads with radius.
+                  A screen composite saturates on bright mapped colors and
+                  made the radius slider imperceptible. */}
+              <feComposite in="glowScaled" in2="colorMapped" operator="over" result="glowed" />
             </>
           )}
 

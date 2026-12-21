@@ -76,7 +76,7 @@ export const PostProcessingControl = ({
                 Glow
               </p>
               <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                Brightened blur, screen-blended on top
+                Brightened blur layered on top
               </p>
             </div>
           </div>
