@@ -15,7 +15,7 @@ export const PostProcessingControl = ({
   const glowOn = postProcessing.glow > 0;
 
   const isDefault =
-    postProcessing.glow === 100 &&
+    postProcessing.glow === 0 &&
     postProcessing.glowRadius === 4 &&
     !postProcessing.enableGlitch &&
     postProcessing.glitchIntensity === 5;

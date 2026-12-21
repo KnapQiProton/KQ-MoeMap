@@ -27,7 +27,7 @@ export const SvgFilterDefinition = ({
   const { slope, intercept } = calculateLinearAdjustments(adjustments.brightness, adjustments.contrast);
   const gamma = Number(adjustments.gamma.toFixed(4));
 
-  const glowPct = clampPercent(postProcessing.glow);
+  const glowPct = clampPercent(postProcessing.glow ?? 0);
   const glowOn = glowPct > 0;
   const glowAlpha = Number((GLOW_BASE_ALPHA * (glowPct / 100)).toFixed(4));
   const intensity = clampPercent(adjustments.intensity) / 100;

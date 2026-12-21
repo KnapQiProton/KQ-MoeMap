@@ -21,7 +21,7 @@ export const DEFAULT_ADJUSTMENTS: ImageAdjustments = {
 };
 
 export const DEFAULT_POST_PROCESSING: PostProcessingEffects = {
-  glow: 100,
+  glow: 0,
   glowRadius: 4,
   enableGlitch: false,
   glitchIntensity: 5,
@@ -174,7 +174,7 @@ export function generateSvgFilterCode(
   const { slope, intercept } = calculateLinearAdjustments(adjustments.brightness, adjustments.contrast);
   const gamma = Number(adjustments.gamma.toFixed(4));
 
-  const glowPct = clampPercent(postProcessing.glow);
+  const glowPct = clampPercent(postProcessing.glow ?? 0);
   const glowOn = glowPct > 0;
   const glowAlpha = Number((GLOW_BASE_ALPHA * (glowPct / 100)).toFixed(4));
   const intensity = clampPercent(adjustments.intensity) / 100;
@@ -365,7 +365,7 @@ export async function renderGradientMapToCanvas(
 
   // Apply Post-Processing: Glow — brightened blurred copy layered over
   // at 0.65 × glow% alpha, matching the SVG glow path.
-  const glowPct = clampPercent(postProcessing.glow);
+  const glowPct = clampPercent(postProcessing.glow ?? 0);
   if (glowPct > 0) {
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = width;

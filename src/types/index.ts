@@ -29,7 +29,7 @@ export interface ImageAdjustments {
 }
 
 export interface PostProcessingEffects {
-  glow: number;       // 0 to 100 (%), default 100 — 0 disables glow
+  glow: number;       // 0 to 100 (%), default 0 (off) — user enables it manually
   glowRadius: number; // default 4, range 0 to 20 (feGaussianBlur stdDeviation)
   enableGlitch: boolean;     // default false
   glitchIntensity: number;  // default 5, range 0 to 20
